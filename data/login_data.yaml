@@ -1,0 +1,13 @@
+# 登录接口测试数据
+success_cases:
+  - case: "正向登录-正确账号密码"
+    username: "test01"
+    password: "123456"
+
+fail_cases:
+  - case: "异常登录-错误账号"
+    username: "wronguser"
+    password: "123456"
+  - case: "异常登录-空账号"
+    username: ""
+    password: ""

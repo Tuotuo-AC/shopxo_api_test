@@ -1,0 +1,41 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+.eggs/
+
+# ===== 虚拟环境 =====
+venv/
+.venv/
+env/
+ENV/
+
+# ===== 测试产物 =====
+.pytest_cache/
+reports/
+.screenshots/
+allure-results/
+allure-report/
+code.jpg
+
+# ===== 日志与临时文件 =====
+*.log
+logs/
+*.tmp
+
+# ===== IDE =====
+.idea/
+.vscode/
+*.iml
+
+# ===== 操作系统 =====
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# ===== 环境变量与密钥 =====
+.env
+.env.*

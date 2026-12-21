@@ -1,0 +1,5 @@
+base_url: "http://localhost:8080"
+timeout: 10
+test_user:
+  username: "test01"
+  password: "123456"
