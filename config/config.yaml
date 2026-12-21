@@ -1,5 +1,12 @@
-base_url: "http://localhost:8080"
-timeout: 10
+#base_url: "http://localhost:8080"
+#timeout: 10
+#test_user:
+#  username: "test01"
+#  password: "123456"
+
+# 线上演示地址
+base_url: "https://d2.shopxo.vip"
+# 公共测试账号
 test_user:
-  username: "test01"
-  password: "123456"
+  username: "qqqqqq"
+  password: "qqqqqq"
