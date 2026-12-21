@@ -6,6 +6,7 @@
 
 # 线上演示地址
 base_url: "https://d2.shopxo.vip"
+timeout: 10
 # 公共测试账号
 test_user:
   username: "qqqqqq"
