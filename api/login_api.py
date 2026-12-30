@@ -8,17 +8,18 @@ class LoginApi(BaseApi):
     # 登录提交接口路径
     LOGIN_PATH = '/?s=user/login'
 
-    def login(self, username, password):
-        """登录接口，自动获取验证码，表单提交"""
+    def login(self, username, password, login_type="username"):
+        """登录接口，先访问首页初始化 session，再表单提交"""
         # verify_code = self.get_verify_code()
         # 先访问首页初始化session，ShopXO必须保留这一步
         self.get("/")
         data = {
             "accounts": username,
             "pwd": password,
-            "type": "username",
             # "verify": verify_code
         }
+        if login_type is not None:
+            data["type"] = login_type
         resp = self.post(self.LOGIN_PATH, data=data)
         return resp
 """去掉验证码   

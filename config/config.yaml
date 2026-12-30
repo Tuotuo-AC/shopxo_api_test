@@ -1,7 +1,13 @@
 base_url: "http://localhost:8081"
-timeout: 10
+# 首页全量渲染约 7s，10s 偏紧，调大到 30s 避免偶发 ReadTimeout
+timeout: 30
 test_user:
   username: "test01"
   password: "123456"
 
-
+# 业务测试数据（本地 Docker 环境）
+test_data:
+  valid_goods_id: 9
+  invalid_goods_id: 999999999
+  exist_keyword: "手机"
+  not_exist_keyword: "asdfghjklzxcvbnm123456"

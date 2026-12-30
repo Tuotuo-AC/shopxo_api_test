@@ -8,14 +8,14 @@
 
 ## 环境说明（与初版方案的差异，以项目实际代码为准）
 
-1. `base_url` 为 `http://localhost:8080`，接口路径统一写成 `/?s=xxx`（ThinkPHP 短路由），不带 `/index.php`。
+1. `base_url` 以 `config/config.yaml` 为准，当前本地为 `http://localhost:8081`（早期 8080 已调整），接口路径统一写成 `/?s=xxx`（ThinkPHP 短路由），不带 `/index.php`。
 2. 后台已关闭“登录图片验证码”：登录不再传 `verify`；`utils/ocr_util.py`、`test_env.py` 保留，用于单独验证验证码接口。
 3. 登录 POST 必须同时满足：`X-Requested-With: XMLHttpRequest`（前端 action 里 `IS_AJAX` 判断）+ `Accept` 含 `application/json`（ThinkPHP `autoResponse` 按 Accept 决定 JSON/HTML）+ 表单带 `type=username`（服务层 `ParamsChecked` 强校验）。缺任一项会得到“非法访问”页面或 `{"msg":"variable type error： array","code":-500}`。
 4. 商品搜索走数据接口 `/?s=search/goodslist`；GET 时 `wd` 必须是 `StrToAscii()` 编码后的十六进制串，传明文会让 PHP 的 `hexdec` 报 deprecation 并返回 500。
 5. 加入购物车是 `/?s=cart/save`，数量字段是 `stock`（不是 `goods_number`）。
 6. 退出登录后的页面提示是“退出成功”，页面内不含“登录”二字（头部导航仍使用退出前的用户信息）。
-7. `config.yaml` 中 `timeout: 10`；本机首页响应约 6.5s（640KB+ 全量渲染），偶发超时可调大到 30。
-8. `goods_id=9` 在本地 Docker 数据库中存在且已上架，可直接使用；下单提交（`address_id`）在用例中保持注释，不做真实下单。
+7. `config.yaml` 中 `timeout: 30`；本机首页响应约 7s（640KB+ 全量渲染），`timeout: 10` 偏紧易偶发超时。
+8. `goods_id=9` 在本地 Docker 数据库中存在且已上架，可直接使用；按需求不覆盖支付流程，也不调用 `/?s=buy/add.html` 产生真实订单。
 
 ## 第一步：环境搭建
 
@@ -85,20 +85,28 @@ shopxo_api_test/
 ├── api/                    # API 对象层（API Object Model，对标 pages）
 │   ├── __init__.py
 │   ├── base_api.py         # 基础接口类，封装公共请求 + AJAX 头
-│   ├── login_api.py        # 登录接口（验证码逻辑保留但已注释）
-│   ├── goods_api.py        # 商品搜索（StrToAscii 编码 + goodslist 数据接口）
-│   ├── cart_api.py         # 购物车新增、删除、查询
-│   ├── order_api.py        # 结算、提交订单
+│   ├── login_api.py        # 登录接口（验证码逻辑保留但已注释，支持 login_type 异常入参）
+│   ├── goods_api.py        # 商品搜索（StrToAscii 编码 + goodslist 数据接口）、商品详情
+│   ├── cart_api.py         # 购物车新增、删除、查询、修改数量
+│   ├── order_api.py        # 结算入口 buy/index、订单列表、提交订单封装（不触发）
+│   ├── address_api.py      # 收货地址列表
 │   └── user_api.py         # 用户信息、退出登录
+├── data/                   # YAML 数据驱动层
+│   ├── login_data.yaml     # 登录正向/异常/类型异常用例数据
+│   ├── goods_data.yaml     # 商品搜索用例数据
+│   ├── cart_data.yaml      # 购物车异常入参数据
+│   └── order_data.yaml     # 结算异常入参数据
 ├── tests/                  # 测试用例层（对标 UI 的 tests）
 │   ├── __init__.py
-│   ├── conftest.py         # pytest 全局 fixture、session、配置加载
+│   ├── conftest.py         # pytest 全局 fixture、登录态、购物车快照清理
 │   ├── test_login_api.py
 │   ├── test_goods_api.py
 │   ├── test_cart_api.py
 │   ├── test_order_api.py
-│   └── test_user_api.py
+│   ├── test_user_api.py
+│   └── test_address_api.py
 ├── utils/                  # 工具层
+│   ├── assert_util.py      # JSON 响应码断言、页面标题与购物车行解析
 │   ├── logger.py           # 日志（占位）
 │   └── ocr_util.py         # 验证码识别工具（当前未启用）
 ├── reports/                # 测试报告目录，自动生成
@@ -313,20 +321,25 @@ class CartApi(BaseApi):
 from api.base_api import BaseApi
 
 class OrderApi(BaseApi):
-    CHECKOUT_PATH = '/?s=order/checkout'
-    SUBMIT_ORDER_PATH = '/?s=order/save'
+    # ShopXO 前台结算入口是 POST /?s=buy/index.html（ids 为购物车行 id，0 表示全部）
+    CHECKOUT_PATH = '/?s=buy/index.html'
+    # 真实提交订单接口（按需求不调用，避免产生真实订单/支付）
+    SUBMIT_ORDER_PATH = '/?s=buy/add.html'
 
-    def checkout(self):
-        """结算预下单，获取地址、商品信息"""
-        resp = self.get(self.CHECKOUT_PATH)
-        return resp
+    def checkout(self, cart_ids, buy_type="cart"):
+        """结算预下单，获取订单确认页（使用页面请求头）"""
+        data = {"ids": str(cart_ids), "buy_type": buy_type}
+        return self.post(self.CHECKOUT_PATH, data=data, headers=self.headers)
 
-    def submit_order(self,address_id):
-        data = {
-            "address_id":address_id
-        }
-        resp = self.post(self.SUBMIT_ORDER_PATH, data=data)
-        return resp
+    def submit_order(self, address_id, cart_ids=None, buy_type="cart"):
+        data = {"address_id": address_id, "buy_type": buy_type}
+        if cart_ids is not None:
+            data["ids"] = str(cart_ids)
+        return self.post(self.SUBMIT_ORDER_PATH, data=data, headers=self.headers)
+
+    def order_list(self):
+        """我的订单列表页"""
+        return self.get('/?s=order/index')
 ```
 
 ### 8. 用户接口 api/user_api.py
@@ -477,17 +490,18 @@ class TestCartApi:
 
 ```python
 class TestOrderApi:
-    def test_submit_order(self, login_api, cart_api, order_api, config):
-        login_api.login(config["test_user"]["username"],
-                        config["test_user"]["password"])
-        # ==========【重要备注】goods_id替换成本地真实商品id ==========
-        cart_api.cart_add(goods_id=9, goods_number=1)
-        # 结算
-        checkout_resp = order_api.checkout()
-        assert checkout_resp.status_code == 200
-        # 提交订单，地址 id 需要抓包获取本地可用地址 id
-        # resp = order_api.submit_order(address_id=1)
-        # 本地环境可放开，不做真实支付下单断言
+    def test_checkout_success(self, logged_order_api, logged_cart_api):
+        """结算入口：携带购物车行 id 进入订单确认页"""
+        items = parse_cart_items(logged_cart_api.cart_list().text)
+        assert items, "前置条件：购物车中至少有一件商品"
+        cart_id = items[0]["cart_id"]
+
+        resp = logged_order_api.checkout(cart_id)
+        assert resp.status_code == 200
+        assert "订单确认" in page_title(resp.text)
+        assert f'name="ids" value="{cart_id}"' in resp.text
+
+    # 按需求不覆盖支付流程，不调用 submit_order 产生真实订单
 ```
 
 ### 14. 测试用例 tests/test_user_api.py
@@ -518,7 +532,7 @@ testpaths = tests
 ## 第四步：运行测试
 
 ```bash
-# 运行全部接口用例（当前 8 条：登录 3、商品 2、购物车 1、订单 1、用户 1）
+# 运行全部接口用例（当前 47 条：登录 10、商品 10、购物车 14、订单 7、用户 4、地址 2）
 pytest tests/
 
 # 单独运行登录接口用例
@@ -529,17 +543,17 @@ pytest tests/test_login_api.py -v -s
 # allure serve reports/allure-result
 ```
 
-当前全量执行结果：8 passed（`reports/api_report.html` 自动生成）。
+当前全量执行结果：47 passed（`reports/api_report.html` 自动生成）。不覆盖支付流程、不做真实下单。
 
 ## 第五步：简历描述
 
 项目：基于 Python + Requests + Pytest 的 ShopXO 电商接口自动化测试框架
 
-核心设计：采用 API Object Model 接口对象模式，独立封装登录、商品搜索、购物车、订单、用户模块接口，实现接口请求、业务逻辑、测试用例分层解耦；基于 requests.Session 维持 Cookie 会话，适配 ShopXO 的 Session 鉴权机制。
+核心设计：采用 API Object Model 接口对象模式，独立封装登录、商品搜索与详情、购物车增删改查、结算、订单列表、收货地址、用户模块接口，实现接口请求、业务逻辑、测试用例分层解耦；基于 requests.Session 维持 Cookie 会话，适配 ShopXO 的 Session 鉴权机制；通过购物车快照 fixture 自动清理新增/修改数据，保障环境可重复执行。
 
-技术实现：使用 Pytest 实现用例管理、参数化异常场景；区分页面请求头与 AJAX 接口请求头，解决 ShopXO 依赖 `X-Requested-With` 与 JSON Accept 的返回格式判定；商品搜索按 ShopXO 规则做 `StrToAscii` 关键字编码；YAML 统一管理环境配置；支持 pytest-html / Allure 可视化测试报告。
+技术实现：使用 Pytest + YAML 数据驱动实现用例管理与参数化异常场景；区分页面请求头与 AJAX 接口请求头，解决 ShopXO 依赖 `X-Requested-With` 与 JSON Accept 的返回格式判定；商品搜索按 ShopXO 规则做 `StrToAscii` 关键字编码；封装统一响应码断言与页面解析工具，从搜索结果/购物车页提取 goods_id、cart_id 实现接口关联；支持 pytest-html / Allure 可视化测试报告。
 
-测试覆盖：覆盖正向、异常入参场景，包含登录、商品检索、购物车增删、结算下单、退出登录等电商核心业务接口。
+测试覆盖：共 47 条用例，覆盖正向流程、异常入参、未登录鉴权与退出后会话失效，包含登录、商品检索与详情、购物车增删与数量修改、订单确认与订单列表、收货地址、退出登录等电商核心业务接口（不覆盖支付流程，不做真实下单）。
 
 项目价值：被测系统采用 Docker 容器化部署，环境独立干净，用于后端接口快速回归，校验接口入参合法性、返回数据、业务逻辑正确性，提升版本回归效率。
 
@@ -552,14 +566,16 @@ pytest tests/test_login_api.py -v -s
 5. 搜索接口 GET 的 `wd` 必须 `StrToAscii` 编码，明文会触发 PHP deprecation 导致 500；结果列表是 ajax 异步加载，页面源码里“没有相关数据”是隐藏占位，不能作为断言依据。
 6. 购物车接口是 `cart/save`，数量字段是 `stock`；页面行标识是 `id="data-list-{id}"`。
 7. 退出登录页提示“退出成功”，页面中不含“登录”字样。
-8. 访问地址必须是 `http://localhost:8080`，本地 Nginx 未配置 SSL。
-9. 首页单次响应约 6.5s，`timeout: 10` 偏紧，出现 ReadTimeout 时调大到 30。
+8. 访问地址以 `config/config.yaml` 为准（当前 `http://localhost:8081`），本地 Nginx 未配置 SSL。
+9. 首页单次响应约 7s，配置 `timeout: 30` 避免偶发 ReadTimeout。
+10. 结算真实入口是 POST `/?s=buy/index.html`（`ids` 为购物车行 id、`buy_type=cart`，用页面请求头）；直接 GET `/?s=order/checkout` 会返回「checkout 非法访问」，不能以 HTTP 200 作为通过依据。
+11. 购物车初始已有商品，不能仅用 `id="data-list-"` 判断加购成功，应比较操作前后总数量或新增 cart_id；修改数量走 `/?s=cart/stock.html`，需同时传 `id`（cart_id）、`goods_id`、`stock`；地址页路由为 `/?s=useraddress/index.html`。
+12. 未登录调用 AJAX 接口返回 `{"code":-400,"msg":"登录失效，请重新登录"}`，未登录访问页面 GET 跳转 `?s=user/logininfo.html`；搜索无结果时 `code=-100` 且 `data` 为空字符串（不是 `[]`）。
 
 ## 可选扩展（后续可自行补充）
 
 - utils/logger.py 日志封装
 - 接口返回 JSON Schema 校验
-- 数据驱动：YAML 存放测试数据
 - pytest-rerunfailures 失败重试
-- 接口关联提取（提取 cart_id、order_id）
 - Allure 步骤注解、截图、日志上报
+- 已完成：YAML 数据驱动、统一响应断言、接口关联提取（goods_id / cart_id）、购物车快照清理

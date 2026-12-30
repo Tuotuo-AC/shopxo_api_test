@@ -8,6 +8,40 @@ fail_cases:
   - case: "异常登录-错误账号"
     username: "wronguser"
     password: "123456"
+    expected_code: -3
+    expected_msg: "登录帐号不存在"
+  - case: "异常登录-错误密码"
+    username: "test01"
+    password: "wrongpwd123"
+    expected_code: -4
+    expected_msg: "密码错误"
   - case: "异常登录-空账号"
     username: ""
     password: ""
+    expected_code: -1
+    expected_msg: "登录账号不能为空"
+  - case: "异常登录-空密码"
+    username: "test01"
+    password: ""
+    expected_code: -1
+    expected_msg: "密码格式 6~18 个字符之间"
+  - case: "异常登录-SQL注入样式账号"
+    username: "test01' OR '1'='1"
+    password: "123456"
+    expected_code: -3
+    expected_msg: "登录帐号不存在"
+  - case: "异常登录-超长账号"
+    username: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    password: "123456"
+    expected_code: -3
+    expected_msg: "登录帐号不存在"
+
+type_error_cases:
+  - case: "异常登录-登录类型错误"
+    login_type: "phone"
+    expected_code: -1
+    expected_msg: "登录类型有误"
+  - case: "异常登录-缺失登录类型"
+    login_type: null
+    expected_code: -1
+    expected_msg: "登录类型有误"
