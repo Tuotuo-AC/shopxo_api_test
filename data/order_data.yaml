@@ -1,0 +1,14 @@
+# 结算接口异常入参测试数据（不覆盖支付、不做真实下单）
+invalid_checkout_cases:
+  - case: "结算-购物车行ID不存在"
+    ids: "999999"
+    buy_type: "cart"
+    expected_tip: "参数错误"
+  - case: "结算-购物车行ID为空"
+    ids: ""
+    buy_type: "cart"
+    expected_tip: "参数错误"
+  - case: "结算-购买类型非法"
+    ids: "1"
+    buy_type: "invalid"
+    expected_tip: "参数错误"

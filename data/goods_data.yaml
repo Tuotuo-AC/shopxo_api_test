@@ -1,0 +1,26 @@
+# 商品搜索接口测试数据（wd 需按 StrToAscii 编码）
+search_cases:
+  - case: "搜索存在商品-手机"
+    keyword: "手机"
+    exists: true
+    expected_in_html: "手机"
+  - case: "搜索存在商品-连衣裙"
+    keyword: "连衣裙"
+    exists: true
+    expected_in_html: "连衣裙"
+  - case: "搜索存在商品-单字符"
+    keyword: "a"
+    exists: true
+    expected_in_html: null
+  - case: "搜索空关键词-返回全部"
+    keyword: ""
+    exists: true
+    expected_in_html: null
+  - case: "搜索不存在商品"
+    keyword: "asdfghjklzxcvbnm123456"
+    exists: false
+    expected_in_html: null
+  - case: "搜索特殊字符-无结果"
+    keyword: "<script>"
+    exists: false
+    expected_in_html: null
